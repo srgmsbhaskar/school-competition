@@ -83,6 +83,30 @@ export type Database = {
         }
         Relationships: []
       }
+      class_sections: {
+        Row: {
+          academic_year: string
+          class: number
+          created_at: string
+          id: string
+          section: string
+        }
+        Insert: {
+          academic_year: string
+          class: number
+          created_at?: string
+          id?: string
+          section: string
+        }
+        Update: {
+          academic_year?: string
+          class?: number
+          created_at?: string
+          id?: string
+          section?: string
+        }
+        Relationships: []
+      }
       competition_prizes: {
         Row: {
           awarded_by: string | null
