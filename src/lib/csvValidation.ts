@@ -48,6 +48,26 @@ export interface ParseResult {
   totalRows: number;
 }
 
+export interface ConfiguredClassSection {
+  class: number;
+  section: string;
+}
+
+export function normalizeSection(section: string): string {
+  return section.trim().toUpperCase();
+}
+
+export function hasConfiguredClassSection(
+  classNumber: number,
+  section: string,
+  configured: ConfiguredClassSection[],
+): boolean {
+  const normalizedSection = normalizeSection(section);
+  return configured.some(
+    (item) => item.class === classNumber && normalizeSection(item.section) === normalizedSection,
+  );
+}
+
 /**
  * Sanitize CSV field to prevent CSV injection attacks
  * Removes leading characters that could be interpreted as formulas
@@ -165,7 +185,8 @@ export function parseAndValidateCSV(
  */
 export function parseAndValidateRows(
   rows: (string | number | null | undefined)[][],
-  selectedClass: number | null
+  selectedClass: number | null,
+  configuredClassSections?: ConfiguredClassSection[],
 ): ParseResult {
   if (!rows || rows.length < 2) {
     return {
@@ -249,7 +270,7 @@ export function parseAndValidateRows(
     const name = get(nameIdx, 2);
     const dobRaw = dobIdx !== -1 ? row[dobIdx] : row[3];
     const dob = normalizeDate(dobRaw);
-    const section = get(secIdx, 4);
+    const section = normalizeSection(get(secIdx, 4));
 
     const s_no = parseInt(sNoStr) || i;
 
@@ -272,7 +293,18 @@ export function parseAndValidateRows(
     });
 
     if (result.success) {
-      validRows.push(result.data);
+      if (
+        configuredClassSections &&
+        !hasConfiguredClassSection(result.data.class, result.data.section, configuredClassSections)
+      ) {
+        errors.push({
+          row: i + 1,
+          field: 'class/section',
+          message: `Class ${result.data.class}, Section ${result.data.section} is not configured for the selected academic year`,
+        });
+      } else {
+        validRows.push(result.data);
+      }
     } else {
       result.error.errors.forEach((err) => {
         errors.push({

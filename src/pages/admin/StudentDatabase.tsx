@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { Loader2, Search, Pencil, Trash2, Plus } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { hasConfiguredClassSection, normalizeSection, type ConfiguredClassSection } from '@/lib/csvValidation';
 
 interface Student {
   id: string;
@@ -23,12 +24,29 @@ interface Student {
   academic_year: string;
 }
 
+interface ClassSection extends ConfiguredClassSection {
+  id: string;
+  academic_year: string;
+}
+
 // Cap student listing at 3000 rows per academic year (3 batches of 1000).
 const ROW_CAP = 3000;
 const PAGE_SIZE = 1000;
 
 const StudentDatabase: React.FC = () => {
+  const currentYear = new Date().getFullYear();
+  const currentAcademicYearOptions = Array.from({ length: 5 }, (_, i) => {
+    const y = currentYear - 2 + i;
+    return `${y}-${y + 1}`;
+  });
+  const defaultAcademicYear = (() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const startYear = now.getMonth() >= 3 ? y : y - 1;
+    return `${startYear}-${startYear + 1}`;
+  })();
   const [students, setStudents] = useState<Student[]>([]);
+  const [classSectionRows, setClassSectionRows] = useState<ClassSection[]>([]);
   const [allSections, setAllSections] = useState<string[]>([]);
   const [allClasses, setAllClasses] = useState<number[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -45,6 +63,11 @@ const StudentDatabase: React.FC = () => {
   const emptyAddForm = { name: '', admission_no: '', dob: '', class: '', section: '', s_no: '', academic_year: '' };
   const [addForm, setAddForm] = useState(emptyAddForm);
   const [isAdding, setIsAdding] = useState(false);
+  const [setupYear, setSetupYear] = useState(defaultAcademicYear);
+  const [setupClass, setSetupClass] = useState('');
+  const [setupSection, setSetupSection] = useState('');
+  const [isLoadingClassSections, setIsLoadingClassSections] = useState(false);
+  const [isAddingClassSection, setIsAddingClassSection] = useState(false);
   const { toast } = useToast();
 
   /** Paginate through Supabase's 1000-row limit up to ROW_CAP. */
@@ -72,6 +95,24 @@ const StudentDatabase: React.FC = () => {
       setAllClasses([...new Set(rows.map((s) => s.class))].sort((a, b) => a - b));
       setAllSections([...new Set(rows.map((s) => s.section))].sort());
     } catch {}
+  };
+
+  const fetchClassSections = async () => {
+    setIsLoadingClassSections(true);
+    try {
+      const { data, error } = await supabase
+        .from('class_sections')
+        .select('id, academic_year, class, section')
+        .order('academic_year')
+        .order('class')
+        .order('section');
+      if (error) throw error;
+      setClassSectionRows((data || []) as ClassSection[]);
+    } catch (error: any) {
+      toast({ title: 'Error', description: error.message || 'Failed to load class and section options', variant: 'destructive' });
+    } finally {
+      setIsLoadingClassSections(false);
+    }
   };
 
   const fetchStudents = async () => {
@@ -102,6 +143,7 @@ const StudentDatabase: React.FC = () => {
 
   useEffect(() => {
     fetchFilterOptions();
+    fetchClassSections();
   }, []);
 
   useEffect(() => {
@@ -115,28 +157,73 @@ const StudentDatabase: React.FC = () => {
 
   const sections = allSections;
   const classes = allClasses;
-
-  const currentYear = new Date().getFullYear();
-  const years = Array.from({ length: 5 }, (_, i) => {
-    const y = currentYear - 2 + i;
-    return `${y}-${y + 1}`;
-  });
-
-  const defaultAcademicYear = (() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const startYear = now.getMonth() >= 3 ? y : y - 1;
-    return `${startYear}-${startYear + 1}`;
-  })();
+  const years = [...new Set([
+    ...currentAcademicYearOptions,
+    ...classSectionRows.map((row) => row.academic_year),
+    ...students.map((student) => student.academic_year),
+  ])].sort();
+  const setupYearRows = classSectionRows.filter((row) => row.academic_year === setupYear);
+  const addYearRows = classSectionRows.filter((row) => row.academic_year === addForm.academic_year);
+  const addClasses = [...new Set(addYearRows.map((row) => row.class))].sort((a, b) => a - b);
+  const addSections = addYearRows
+    .filter((row) => row.class === Number(addForm.class))
+    .map((row) => normalizeSection(row.section))
+    .filter((section, index, sections) => sections.indexOf(section) === index)
+    .sort();
 
   const handleAddOpen = () => {
+    const academicYear = selectedYear !== 'all' ? selectedYear : defaultAcademicYear;
+    const availableRows = classSectionRows.filter((row) => row.academic_year === academicYear);
+    const classValue = selectedClass !== 'all' && availableRows.some((row) => row.class === Number(selectedClass))
+      ? selectedClass
+      : '';
+    const sectionIsConfigured = selectedSection !== 'all' && availableRows.some(
+      (row) => row.class === Number(classValue) && normalizeSection(row.section) === normalizeSection(selectedSection),
+    );
     setAddForm({
       ...emptyAddForm,
-      academic_year: selectedYear !== 'all' ? selectedYear : defaultAcademicYear,
-      class: selectedClass !== 'all' ? selectedClass : '',
-      section: selectedSection !== 'all' ? selectedSection : '',
+      academic_year: academicYear,
+      class: classValue,
+      section: sectionIsConfigured ? normalizeSection(selectedSection) : '',
     });
     setIsAddOpen(true);
+  };
+
+  const handleAddClassSection = async () => {
+    const classNumber = Number(setupClass);
+    const section = normalizeSection(setupSection);
+    if (!setupYear || !setupClass || !setupSection.trim()) {
+      toast({ title: 'Missing fields', description: 'Select an academic year and class, then enter a section', variant: 'destructive' });
+      return;
+    }
+    if (!Number.isInteger(classNumber) || classNumber < 1 || classNumber > 12) {
+      toast({ title: 'Invalid class', description: 'Class must be between 1 and 12', variant: 'destructive' });
+      return;
+    }
+    if (!/^[A-Z0-9]{1,5}$/.test(section)) {
+      toast({ title: 'Invalid section', description: 'Use up to 5 letters or numbers for the section', variant: 'destructive' });
+      return;
+    }
+
+    setIsAddingClassSection(true);
+    try {
+      const { error } = await supabase.from('class_sections').insert({
+        academic_year: setupYear,
+        class: classNumber,
+        section,
+      });
+      if (error) {
+        if (error.code === '23505') throw new Error('This class and section already exist for the selected year');
+        throw error;
+      }
+      setSetupSection('');
+      await fetchClassSections();
+      toast({ title: 'Added', description: `Class ${classNumber}, Section ${section} is available for ${setupYear}` });
+    } catch (error: any) {
+      toast({ title: 'Error', description: error.message || 'Failed to add class and section', variant: 'destructive' });
+    } finally {
+      setIsAddingClassSection(false);
+    }
   };
 
   const handleAddSave = async () => {
@@ -149,6 +236,11 @@ const StudentDatabase: React.FC = () => {
       toast({ title: 'Invalid class', description: 'Class must be between 1 and 12', variant: 'destructive' });
       return;
     }
+    const normalizedSection = normalizeSection(addForm.section);
+    if (!hasConfiguredClassSection(classNum, normalizedSection, addYearRows)) {
+      toast({ title: 'Class and section not set up', description: 'Add this combination for the selected academic year before adding the student', variant: 'destructive' });
+      return;
+    }
     setIsAdding(true);
     try {
       const { error } = await supabase.from('students').insert({
@@ -156,7 +248,7 @@ const StudentDatabase: React.FC = () => {
         admission_no: addForm.admission_no.trim(),
         dob: addForm.dob,
         class: classNum,
-        section: addForm.section.trim().toUpperCase(),
+        section: normalizedSection,
         s_no: parseInt(addForm.s_no),
         academic_year: addForm.academic_year,
       });
@@ -323,6 +415,66 @@ const StudentDatabase: React.FC = () => {
         </Card>
 
         <Card>
+          <CardHeader>
+            <CardTitle>Classes and Sections</CardTitle>
+            <CardDescription>Set up the class and section choices available for student entry and Excel uploads.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid gap-4 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
+              <div className="space-y-2">
+                <Label>Academic Year</Label>
+                <Select value={setupYear} onValueChange={setSetupYear}>
+                  <SelectTrigger><SelectValue placeholder="Select academic year" /></SelectTrigger>
+                  <SelectContent>
+                    {years.map((year) => <SelectItem key={year} value={year}>{year}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Class</Label>
+                <Select value={setupClass || 'none'} onValueChange={(value) => setSetupClass(value === 'none' ? '' : value)}>
+                  <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Select class</SelectItem>
+                    {Array.from({ length: 12 }, (_, index) => index + 1).map((classNumber) => (
+                      <SelectItem key={classNumber} value={String(classNumber)}>Class {classNumber}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>Section</Label>
+                <Input value={setupSection} onChange={(event) => setSetupSection(event.target.value)} maxLength={5} placeholder="e.g. A" />
+              </div>
+              <Button onClick={handleAddClassSection} disabled={isAddingClassSection || isLoadingClassSections}>
+                {isAddingClassSection ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
+                Add Class &amp; Section
+              </Button>
+            </div>
+            {isLoadingClassSections ? (
+              <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+            ) : setupYearRows.length === 0 ? (
+              <p className="py-4 text-sm text-muted-foreground">No class and section combinations are set up for {setupYear}.</p>
+            ) : (
+              <div className="rounded-md border">
+                <Table>
+                  <TableHeader><TableRow><TableHead>Academic Year</TableHead><TableHead>Class</TableHead><TableHead>Section</TableHead></TableRow></TableHeader>
+                  <TableBody>
+                    {setupYearRows.map((row) => (
+                      <TableRow key={row.id}>
+                        <TableCell>{row.academic_year}</TableCell>
+                        <TableCell>{row.class}</TableCell>
+                        <TableCell>{normalizeSection(row.section)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-4">
             <div>
               <CardTitle>Students ({filteredStudents.length})</CardTitle>
@@ -464,16 +616,28 @@ const StudentDatabase: React.FC = () => {
               <Input type="date" value={addForm.dob} onChange={(e) => setAddForm({ ...addForm, dob: e.target.value })} />
             </div>
             <div className="space-y-2">
-              <Label>Class (1-12)</Label>
-              <Input type="number" min={1} max={12} value={addForm.class} onChange={(e) => setAddForm({ ...addForm, class: e.target.value })} />
+              <Label>Class</Label>
+              <Select value={addForm.class || 'none'} onValueChange={(value) => setAddForm({ ...addForm, class: value === 'none' ? '' : value, section: '' })}>
+                <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Select class</SelectItem>
+                  {addClasses.map((classNumber) => <SelectItem key={classNumber} value={String(classNumber)}>Class {classNumber}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label>Section</Label>
-              <Input value={addForm.section} onChange={(e) => setAddForm({ ...addForm, section: e.target.value })} placeholder="e.g. A" />
+              <Select value={addForm.section || 'none'} onValueChange={(value) => setAddForm({ ...addForm, section: value === 'none' ? '' : value })} disabled={!addForm.class}>
+                <SelectTrigger><SelectValue placeholder="Select section" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Select section</SelectItem>
+                  {addSections.map((section) => <SelectItem key={section} value={section}>{section}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-2">
               <Label>Academic Year</Label>
-              <Select value={addForm.academic_year} onValueChange={(v) => setAddForm({ ...addForm, academic_year: v })}>
+              <Select value={addForm.academic_year} onValueChange={(value) => setAddForm({ ...addForm, academic_year: value, class: '', section: '' })}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select year" />
                 </SelectTrigger>

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,9 @@ import {
   parseAndValidateRows, 
   validateFile, 
   MAX_FILE_SIZE,
+  hasConfiguredClassSection,
   type ValidatedStudentRow,
+  type ConfiguredClassSection,
   type ValidationError 
 } from '@/lib/csvValidation';
 
@@ -23,6 +25,8 @@ const UploadPage: React.FC = () => {
   // Student upload state
   const [academicYear, setAcademicYear] = useState('');
   const [selectedClass, setSelectedClass] = useState('');
+  const [classSections, setClassSections] = useState<Array<ConfiguredClassSection & { academic_year: string }>>([]);
+  const [isLoadingClassSections, setIsLoadingClassSections] = useState(true);
   const [uploadMode, setUploadMode] = useState<'single' | 'all'>('single');
   const [csvData, setCsvData] = useState<ValidatedStudentRow[]>([]);
   const [validationErrors, setValidationErrors] = useState<ValidationError[]>([]);
@@ -45,8 +49,42 @@ const UploadPage: React.FC = () => {
   const { toast } = useToast();
 
   const currentYear = new Date().getFullYear();
-  const years = Array.from({ length: 5 }, (_, i) => `${currentYear - 2 + i}-${currentYear - 1 + i}`);
-  const classes = Array.from({ length: 12 }, (_, i) => i + 1);
+  const years = [...new Set([
+    ...Array.from({ length: 5 }, (_, i) => `${currentYear - 2 + i}-${currentYear - 1 + i}`),
+    ...classSections.map((row) => row.academic_year),
+  ])].sort();
+  const yearClassSections = classSections.filter((row) => row.academic_year === academicYear);
+  const classes = [...new Set(yearClassSections.map((row) => row.class))].sort((a, b) => a - b);
+
+  useEffect(() => {
+    let active = true;
+    const loadClassSections = async () => {
+      setIsLoadingClassSections(true);
+      const { data, error } = await supabase
+        .from('class_sections')
+        .select('academic_year, class, section')
+        .order('academic_year')
+        .order('class')
+        .order('section');
+      if (!active) return;
+      if (error) {
+        setClassSections([]);
+        toast({ title: 'Error', description: error.message || 'Failed to load class and section options', variant: 'destructive' });
+      } else {
+        setClassSections(data || []);
+      }
+      setIsLoadingClassSections(false);
+    };
+    void loadClassSections();
+    return () => { active = false; };
+  }, [toast]);
+
+  const resetStudentPreview = () => {
+    setCsvData([]);
+    setValidationErrors([]);
+    setLastUploadSummary(null);
+    setUploadStatus('idle');
+  };
 
   // ---- Student Upload Logic ----
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -56,6 +94,24 @@ const UploadPage: React.FC = () => {
     const fileValidation = validateFile(file);
     if (!fileValidation.valid) {
       toast({ title: 'Invalid File', description: fileValidation.error, variant: 'destructive' });
+      e.target.value = '';
+      return;
+    }
+
+    if (!academicYear) {
+      toast({ title: 'Select Academic Year First', description: 'Choose an academic year before uploading the Excel file', variant: 'destructive' });
+      e.target.value = '';
+      return;
+    }
+
+    if (isLoadingClassSections) {
+      toast({ title: 'Loading Class Options', description: 'Wait for the saved class and section options to finish loading', variant: 'destructive' });
+      e.target.value = '';
+      return;
+    }
+
+    if (yearClassSections.length === 0) {
+      toast({ title: 'No Classes Set Up', description: 'Add classes and sections for this year in Student Database before uploading students', variant: 'destructive' });
       e.target.value = '';
       return;
     }
@@ -81,6 +137,7 @@ const UploadPage: React.FC = () => {
         const result = parseAndValidateRows(
           rows as (string | number | null)[][],
           uploadMode === 'single' ? parseInt(selectedClass) : null,
+          yearClassSections,
         );
 
         setCsvData(result.validRows);
@@ -104,7 +161,7 @@ const UploadPage: React.FC = () => {
 
   const handleStudentUpload = async () => {
     if (!academicYear || csvData.length === 0 || (uploadMode === 'single' && !selectedClass)) {
-      toast({ title: 'Missing Information', description: 'Please select academic year, class, and upload a valid CSV file', variant: 'destructive' });
+      toast({ title: 'Missing Information', description: 'Please select an academic year, choose a class when needed, and upload a valid Excel file', variant: 'destructive' });
       return;
     }
 
@@ -119,6 +176,21 @@ const UploadPage: React.FC = () => {
         section: row.section,
         academic_year: academicYear,
       }));
+
+      const unconfiguredRows = allStudents.filter((student) =>
+        !hasConfiguredClassSection(student.class, student.section, yearClassSections),
+      );
+      if (unconfiguredRows.length > 0) {
+        setValidationErrors(unconfiguredRows.slice(0, 10).map((student, index) => ({
+          row: index + 1,
+          field: 'class/section',
+          message: `Class ${student.class}, Section ${student.section} is not configured for ${academicYear}`,
+        })));
+        setCsvData([]);
+        setUploadStatus('error');
+        toast({ title: 'Class or Section Not Set Up', description: 'No students were uploaded. Add the missing combinations in Student Database and select the file again.', variant: 'destructive' });
+        return;
+      }
 
       // Check for existing admission numbers in the target academic year to skip duplicates.
       const admissionNos = [...new Set(allStudents.map((s) => s.admission_no))];
@@ -340,7 +412,7 @@ const UploadPage: React.FC = () => {
               <CardContent className="space-y-6">
                 <div className="space-y-2">
                   <Label>Upload Mode</Label>
-                  <Select value={uploadMode} onValueChange={(v: 'single' | 'all') => { setUploadMode(v); setCsvData([]); setValidationErrors([]); setLastUploadSummary(null); }}>
+                  <Select value={uploadMode} onValueChange={(v: 'single' | 'all') => { setUploadMode(v); setSelectedClass(''); resetStudentPreview(); }}>
                     <SelectTrigger className="max-w-xs"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="single">Single class (choose class below)</SelectItem>
@@ -351,23 +423,29 @@ const UploadPage: React.FC = () => {
                 <div className="grid gap-4 md:grid-cols-2">
                   <div className="space-y-2">
                     <Label>Academic Year</Label>
-                    <Select value={academicYear} onValueChange={setAcademicYear}>
+                    <Select value={academicYear || 'none'} onValueChange={(value) => { setAcademicYear(value === 'none' ? '' : value); setSelectedClass(''); resetStudentPreview(); }}>
                       <SelectTrigger><SelectValue placeholder="Select academic year" /></SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="none">Select academic year</SelectItem>
                         {years.map((year) => (<SelectItem key={year} value={year}>{year}</SelectItem>))}
                       </SelectContent>
                     </Select>
                   </div>
                   <div className="space-y-2" style={{ opacity: uploadMode === 'all' ? 0.5 : 1 }}>
                     <Label>Class</Label>
-                    <Select value={selectedClass} onValueChange={setSelectedClass} disabled={uploadMode === 'all'}>
+                    <Select value={selectedClass || 'none'} onValueChange={(value) => { setSelectedClass(value === 'none' ? '' : value); resetStudentPreview(); }} disabled={uploadMode === 'all' || !academicYear || isLoadingClassSections}>
                       <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="none">Select class</SelectItem>
                         {classes.map((c) => (<SelectItem key={c} value={c.toString()}>Class {c}</SelectItem>))}
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
+
+                {academicYear && !isLoadingClassSections && yearClassSections.length === 0 && (
+                  <p className="text-sm text-muted-foreground">No class and section combinations are set up for {academicYear}. Add them in Student Database first.</p>
+                )}
 
                 <div className="space-y-2">
                   <Label>Excel File</Label>
@@ -380,7 +458,7 @@ const UploadPage: React.FC = () => {
                       <br />
                       Existing admission numbers in this academic year will be skipped automatically.
                     </p>
-                    <Input type="file" accept=".xlsx,.xls" onChange={handleFileUpload} className="max-w-xs mx-auto" />
+                    <Input type="file" accept=".xlsx,.xls" onChange={handleFileUpload} className="max-w-xs mx-auto" disabled={!academicYear || isLoadingClassSections || yearClassSections.length === 0 || (uploadMode === 'single' && !selectedClass)} />
                   </div>
                 </div>
 
@@ -419,6 +497,7 @@ const UploadPage: React.FC = () => {
                             <TableHead>Admission No.</TableHead>
                             <TableHead>Name</TableHead>
                             <TableHead>DOB</TableHead>
+                            <TableHead>Class</TableHead>
                             <TableHead>Section</TableHead>
                           </TableRow>
                         </TableHeader>
@@ -429,12 +508,13 @@ const UploadPage: React.FC = () => {
                               <TableCell className="font-mono">{row.admission_no}</TableCell>
                               <TableCell>{row.name}</TableCell>
                               <TableCell>{row.dob}</TableCell>
+                              <TableCell>{row.class}</TableCell>
                               <TableCell>{row.section}</TableCell>
                             </TableRow>
                           ))}
                           {csvData.length > 10 && (
                             <TableRow>
-                              <TableCell colSpan={5} className="text-center text-muted-foreground">
+                              <TableCell colSpan={6} className="text-center text-muted-foreground">
                                 ... and {csvData.length - 10} more students
                               </TableCell>
                             </TableRow>
