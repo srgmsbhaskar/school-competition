@@ -1,0 +1,15 @@
+ALTER POLICY "Admin can manage settings" ON public.app_settings TO authenticated;
+ALTER POLICY "Only admins can view settings" ON public.app_settings TO authenticated;
+ALTER POLICY "Admin can view audit logs" ON public.audit_logs TO authenticated;
+ALTER POLICY "Admin can manage department assignments" ON public.department_assignments TO authenticated;
+ALTER POLICY "Coordinators can view all dept assignments" ON public.department_assignments TO authenticated;
+ALTER POLICY "Admin can insert profiles" ON public.profiles TO authenticated;
+ALTER POLICY "Admin can view all profiles" ON public.profiles TO authenticated;
+ALTER POLICY "Coordinators can view teacher profiles" ON public.profiles TO authenticated;
+ALTER POLICY "Dept incharge can view profiles" ON public.profiles TO authenticated;
+ALTER POLICY "Admin can manage students" ON public.students TO authenticated;
+ALTER POLICY "Teachers can view students in their assigned classes" ON public.students TO authenticated;
+ALTER POLICY "Admin can manage all roles" ON public.user_roles TO authenticated;
+ALTER POLICY "Coordinators can view all roles" ON public.user_roles TO authenticated;
+REVOKE EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.has_role(uuid, public.app_role) TO authenticated, service_role;

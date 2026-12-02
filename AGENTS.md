@@ -1,1 +1,2 @@
 Keep certificate rendering and export logic in `src/lib/certificatePdf.ts` so the coordinator screen only manages winner selection and actions.
+Keep backup restore field allowlists and row shaping in `supabase/functions/backup-data/restoreRows.ts` so request data never writes unapproved fields.

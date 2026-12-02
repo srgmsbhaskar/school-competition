@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { RESTORE_ORDER, sanitizeRestoreRows, type RestorableTable } from "./restoreRows.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -56,13 +57,29 @@ Deno.serve(async (req) => {
 
     if (method === "POST") {
       // Restore data
-      const body = await req.json();
-      const restoreOrder = ["categories", "students", "competitions", "events", "event_classes", "teacher_assignments", "student_participations", "competition_prizes"];
+      const body: unknown = await req.json();
+      if (body === null || typeof body !== "object" || Array.isArray(body)) {
+        return new Response(JSON.stringify({ error: "Invalid backup data" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
+
+      const backup = body as Record<string, unknown>;
+      const sanitizedTables: Partial<Record<RestorableTable, Record<string, unknown>[]>> = {};
+      for (const table of RESTORE_ORDER) {
+        const rows = backup[table];
+        if (rows === undefined || rows === null) continue;
+
+        const sanitizedRows = sanitizeRestoreRows(table, rows);
+        if (!sanitizedRows) {
+          return new Response(JSON.stringify({ error: `Invalid backup data for ${table}` }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+        }
+        if (sanitizedRows.length > 0) sanitizedTables[table] = sanitizedRows;
+      }
 
       const results: Record<string, { inserted: number; errors: string[] }> = {};
 
-      for (const table of restoreOrder) {
-        if (!body[table] || body[table].length === 0) continue;
+      for (const table of RESTORE_ORDER) {
+        const rows = sanitizedTables[table];
+        if (!rows || rows.length === 0) continue;
         results[table] = { inserted: 0, errors: [] };
 
         // Delete existing data first
@@ -72,7 +89,6 @@ Deno.serve(async (req) => {
         }
 
         // Insert in batches of 100
-        const rows = body[table];
         for (let i = 0; i < rows.length; i += 100) {
           const batch = rows.slice(i, i + 100);
           const { error: insertError } = await supabase.from(table).insert(batch);

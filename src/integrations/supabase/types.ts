@@ -21,6 +21,7 @@ export type Database = {
           updated_at: string | null
           value: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: string
           key: string
@@ -45,6 +46,7 @@ export type Database = {
           user_email: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           created_at?: string
@@ -71,6 +73,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string
@@ -91,6 +94,7 @@ export type Database = {
           id: string
           section: string
         }
+        ComputedFields: never
         Insert: {
           academic_year: string
           class: number
@@ -117,6 +121,7 @@ export type Database = {
           student_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           awarded_by?: string | null
           competition_id: string
@@ -167,6 +172,7 @@ export type Database = {
           updated_at: string | null
           venue: string
         }
+        ComputedFields: never
         Insert: {
           certificate_template_url?: string | null
           competition_date: string
@@ -204,6 +210,7 @@ export type Database = {
           id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           department: Database["public"]["Enums"]["competition_department"]
@@ -225,6 +232,7 @@ export type Database = {
           event_id: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           class: number
           created_at?: string | null
@@ -256,6 +264,7 @@ export type Database = {
           prize: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event_id: string
@@ -291,6 +300,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           category_id?: string | null
           competition_id: string
@@ -332,6 +342,7 @@ export type Database = {
           id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           email: string
@@ -362,6 +373,7 @@ export type Database = {
           student_id: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           certificate_url?: string | null
           competition_id: string
@@ -425,6 +437,7 @@ export type Database = {
           section: string
           updated_at: string | null
         }
+        ComputedFields: never
         Insert: {
           academic_year: string
           admission_no: string
@@ -459,6 +472,7 @@ export type Database = {
           id: string
           teacher_id: string
         }
+        ComputedFields: never
         Insert: {
           class: number
           competition_id: string
@@ -490,6 +504,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string | null
           id?: string

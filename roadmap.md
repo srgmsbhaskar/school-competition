@@ -1,3 +1,8 @@
+# Selected security fixes
+
+- [x] Restrict backup restore writes to each table’s approved fields.
+- [x] Block public role checks while preserving signed-in application access.
+
 # Internal winner certificates
 
 - [x] Add per-winner PDF download and print actions, plus print selected certificates.
