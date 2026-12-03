@@ -13,4 +13,5 @@
 
 # Student class and section setup
 
-- [ ] Add year-specific admin class/section setup, reuse it for student entry and Excel imports, and test validation.
+- [ ] Finish and verify the year-specific class/section registry flow for student entry and Excel imports.
+- [ ] Add PREKG, LKG, and UKG to class options and support them in validation and Excel imports.
