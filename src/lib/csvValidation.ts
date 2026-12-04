@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isSupportedClassCode, parseClassCode } from '@/lib/classLevels';
 
 // Constants
 export const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -26,7 +27,10 @@ export const studentRowSchema = z.object({
       const maxDate = new Date();
       return parsed >= minDate && parsed <= maxDate;
     }, 'Date of birth must be between 1990 and today'),
-  class: z.number().int().min(1).max(12, 'Class must be between 1 and 12'),
+  class: z.number().int().refine(
+    isSupportedClassCode,
+    'Class must be PREKG, LKG, UKG, or a number from 1 to 12',
+  ),
   section: z
     .string()
     .min(1, 'Section is required')
@@ -274,13 +278,14 @@ export function parseAndValidateRows(
 
     const s_no = parseInt(sNoStr) || i;
 
-    let classNum: number;
-    if (selectedClass != null) {
-      classNum = selectedClass;
-    } else {
-      const raw = String(row[classIdx] ?? '').trim();
-      const parsed = parseInt(raw);
-      classNum = isNaN(parsed) ? -1 : parsed;
+    const classNum = selectedClass ?? parseClassCode(row[classIdx]);
+    if (classNum == null) {
+      errors.push({
+        row: i + 1,
+        field: 'class',
+        message: 'Class must be PREKG, LKG, UKG, or a number from 1 to 12',
+      });
+      continue;
     }
 
     const result = studentRowSchema.safeParse({

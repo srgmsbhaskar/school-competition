@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { hasConfiguredClassSection, parseAndValidateRows } from '@/lib/csvValidation';
+import { formatClassLabel, parseClassCode } from '@/lib/classLevels';
 
 const configuredClassSections = [
   { class: 5, section: 'A' },
@@ -7,6 +8,40 @@ const configuredClassSections = [
 ];
 
 describe('configured class and section validation', () => {
+  it.each([
+    ['PREKG', -3],
+    ['LKG', -2],
+    ['UKG', -1],
+  ])('supports the %s class label', (label, classCode) => {
+    expect(parseClassCode(label)).toBe(classCode);
+    expect(formatClassLabel(classCode)).toBe(label);
+  });
+
+  it('imports all three pre-primary class labels in an all-class Excel upload', () => {
+    const configured = [
+      { class: -3, section: 'A' },
+      { class: -2, section: 'A' },
+      { class: -1, section: 'A' },
+    ];
+    const result = parseAndValidateRows(
+      [
+        ['S No', 'Admission No', 'Name', 'DOB', 'Class', 'Section'],
+        [1, 'ADM-PRE', 'Pre Student', '2022-05-12', 'PREKG', 'A'],
+        [2, 'ADM-LKG', 'L Student', '2021-05-12', 'LKG', 'A'],
+        [3, 'ADM-UKG', 'U Student', '2020-05-12', 'UKG', 'A'],
+      ],
+      null,
+      configured,
+    );
+
+    expect(result.validRows.map((row) => row.class)).toEqual([-3, -2, -1]);
+    expect(result.errors).toHaveLength(0);
+  });
+
+  it('matches a saved PREKG section when checking student eligibility', () => {
+    expect(hasConfiguredClassSection(-3, 'a', [{ class: -3, section: 'A' }])).toBe(true);
+  });
+
   it('matches a saved class and section without case sensitivity', () => {
     expect(hasConfiguredClassSection(5, ' a ', configuredClassSections)).toBe(true);
   });

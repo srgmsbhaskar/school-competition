@@ -12,6 +12,7 @@ import { Loader2, Search, Pencil, Trash2, Plus } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import { hasConfiguredClassSection, normalizeSection, type ConfiguredClassSection } from '@/lib/csvValidation';
+import { CLASS_LEVEL_OPTIONS, formatClassLabel, isSupportedClassCode } from '@/lib/classLevels';
 
 interface Student {
   id: string;
@@ -126,7 +127,7 @@ const StudentDatabase: React.FC = () => {
           .order('section')
           .order('s_no')
           .range(from, to);
-        if (selectedClass !== 'all') q = q.eq('class', parseInt(selectedClass));
+        if (selectedClass !== 'all') q = q.eq('class', Number(selectedClass));
         if (selectedSection !== 'all') q = q.eq('section', selectedSection);
         if (selectedYear !== 'all') q = q.eq('academic_year', selectedYear);
         return q;
@@ -196,8 +197,8 @@ const StudentDatabase: React.FC = () => {
       toast({ title: 'Missing fields', description: 'Select an academic year and class, then enter a section', variant: 'destructive' });
       return;
     }
-    if (!Number.isInteger(classNumber) || classNumber < 1 || classNumber > 12) {
-      toast({ title: 'Invalid class', description: 'Class must be between 1 and 12', variant: 'destructive' });
+    if (!isSupportedClassCode(classNumber)) {
+      toast({ title: 'Invalid class', description: 'Select PREKG, LKG, UKG, or a class from 1 to 12', variant: 'destructive' });
       return;
     }
     if (!/^[A-Z0-9]{1,5}$/.test(section)) {
@@ -218,7 +219,7 @@ const StudentDatabase: React.FC = () => {
       }
       setSetupSection('');
       await fetchClassSections();
-      toast({ title: 'Added', description: `Class ${classNumber}, Section ${section} is available for ${setupYear}` });
+      toast({ title: 'Added', description: `Class ${formatClassLabel(classNumber)}, Section ${section} is available for ${setupYear}` });
     } catch (error: any) {
       toast({ title: 'Error', description: error.message || 'Failed to add class and section', variant: 'destructive' });
     } finally {
@@ -231,9 +232,9 @@ const StudentDatabase: React.FC = () => {
       toast({ title: 'Missing fields', description: 'All fields are required', variant: 'destructive' });
       return;
     }
-    const classNum = parseInt(addForm.class);
-    if (isNaN(classNum) || classNum < 1 || classNum > 12) {
-      toast({ title: 'Invalid class', description: 'Class must be between 1 and 12', variant: 'destructive' });
+    const classNum = Number(addForm.class);
+    if (!isSupportedClassCode(classNum)) {
+      toast({ title: 'Invalid class', description: 'Select PREKG, LKG, UKG, or a class from 1 to 12', variant: 'destructive' });
       return;
     }
     const normalizedSection = normalizeSection(addForm.section);
@@ -341,7 +342,7 @@ const StudentDatabase: React.FC = () => {
                   <SelectContent>
                     <SelectItem value="all">All Classes</SelectItem>
                     {classes.map((c) => (
-                      <SelectItem key={c} value={c.toString()}>Class {c}</SelectItem>
+                      <SelectItem key={c} value={c.toString()}>Class {formatClassLabel(c)}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -436,8 +437,8 @@ const StudentDatabase: React.FC = () => {
                   <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Select class</SelectItem>
-                    {Array.from({ length: 12 }, (_, index) => index + 1).map((classNumber) => (
-                      <SelectItem key={classNumber} value={String(classNumber)}>Class {classNumber}</SelectItem>
+                    {CLASS_LEVEL_OPTIONS.map(({ value, label }) => (
+                      <SelectItem key={value} value={String(value)}>Class {label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -463,7 +464,7 @@ const StudentDatabase: React.FC = () => {
                     {setupYearRows.map((row) => (
                       <TableRow key={row.id}>
                         <TableCell>{row.academic_year}</TableCell>
-                        <TableCell>{row.class}</TableCell>
+                        <TableCell>{formatClassLabel(row.class)}</TableCell>
                         <TableCell>{normalizeSection(row.section)}</TableCell>
                       </TableRow>
                     ))}
@@ -525,7 +526,7 @@ const StudentDatabase: React.FC = () => {
                         <TableCell className="font-mono">{student.admission_no}</TableCell>
                         <TableCell className="font-medium">{student.name}</TableCell>
                         <TableCell>{new Date(student.dob).toLocaleDateString()}</TableCell>
-                        <TableCell>{student.class}</TableCell>
+                        <TableCell>{formatClassLabel(student.class)}</TableCell>
                         <TableCell>{student.section}</TableCell>
                         <TableCell>{student.academic_year}</TableCell>
                         <TableCell>
@@ -621,7 +622,7 @@ const StudentDatabase: React.FC = () => {
                 <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Select class</SelectItem>
-                  {addClasses.map((classNumber) => <SelectItem key={classNumber} value={String(classNumber)}>Class {classNumber}</SelectItem>)}
+                  {addClasses.map((classNumber) => <SelectItem key={classNumber} value={String(classNumber)}>Class {formatClassLabel(classNumber)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

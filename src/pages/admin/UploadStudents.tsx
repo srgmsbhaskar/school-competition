@@ -11,6 +11,7 @@ import { Upload, FileSpreadsheet, Loader2, CheckCircle2, AlertCircle, AlertTrian
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
 import * as XLSX from 'xlsx';
+import { formatClassLabel } from '@/lib/classLevels';
 import { 
   parseAndValidateRows, 
   validateFile, 
@@ -136,7 +137,7 @@ const UploadPage: React.FC = () => {
 
         const result = parseAndValidateRows(
           rows as (string | number | null)[][],
-          uploadMode === 'single' ? parseInt(selectedClass) : null,
+          uploadMode === 'single' ? Number(selectedClass) : null,
           yearClassSections,
         );
 
@@ -172,7 +173,7 @@ const UploadPage: React.FC = () => {
         admission_no: row.admission_no,
         name: row.name,
         dob: row.dob,
-        class: uploadMode === 'single' ? parseInt(selectedClass) : row.class,
+        class: uploadMode === 'single' ? Number(selectedClass) : row.class,
         section: row.section,
         academic_year: academicYear,
       }));
@@ -184,7 +185,7 @@ const UploadPage: React.FC = () => {
         setValidationErrors(unconfiguredRows.slice(0, 10).map((student, index) => ({
           row: index + 1,
           field: 'class/section',
-          message: `Class ${student.class}, Section ${student.section} is not configured for ${academicYear}`,
+          message: `Class ${formatClassLabel(student.class)}, Section ${student.section} is not configured for ${academicYear}`,
         })));
         setCsvData([]);
         setUploadStatus('error');
@@ -437,7 +438,7 @@ const UploadPage: React.FC = () => {
                       <SelectTrigger><SelectValue placeholder="Select class" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="none">Select class</SelectItem>
-                        {classes.map((c) => (<SelectItem key={c} value={c.toString()}>Class {c}</SelectItem>))}
+                        {classes.map((c) => (<SelectItem key={c} value={c.toString()}>Class {formatClassLabel(c)}</SelectItem>))}
                       </SelectContent>
                     </Select>
                   </div>
@@ -508,7 +509,7 @@ const UploadPage: React.FC = () => {
                               <TableCell className="font-mono">{row.admission_no}</TableCell>
                               <TableCell>{row.name}</TableCell>
                               <TableCell>{row.dob}</TableCell>
-                              <TableCell>{row.class}</TableCell>
+                              <TableCell>{formatClassLabel(row.class)}</TableCell>
                               <TableCell>{row.section}</TableCell>
                             </TableRow>
                           ))}
