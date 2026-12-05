@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isSupportedClassCode, parseClassCode } from '@/lib/classLevels';
+import { formatClassLabel, isSupportedClassCode, parseClassCode } from '@/lib/classLevels';
 
 // Constants
 export const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
@@ -29,7 +29,7 @@ export const studentRowSchema = z.object({
     }, 'Date of birth must be between 1990 and today'),
   class: z.number().int().refine(
     isSupportedClassCode,
-    'Class must be PREKG, LKG, UKG, or a number from 1 to 12',
+    'Class must be PKG/PREKG, LKG, UKG, or a number from 1 to 12',
   ),
   section: z
     .string()
@@ -283,7 +283,7 @@ export function parseAndValidateRows(
       errors.push({
         row: i + 1,
         field: 'class',
-        message: 'Class must be PREKG, LKG, UKG, or a number from 1 to 12',
+        message: 'Class must be PKG/PREKG, LKG, UKG, or a number from 1 to 12',
       });
       continue;
     }
@@ -305,7 +305,7 @@ export function parseAndValidateRows(
         errors.push({
           row: i + 1,
           field: 'class/section',
-          message: `Class ${result.data.class}, Section ${result.data.section} is not configured for the selected academic year`,
+          message: `Class ${formatClassLabel(result.data.class)}, Section ${result.data.section} is not configured for the selected academic year`,
         });
       } else {
         validRows.push(result.data);

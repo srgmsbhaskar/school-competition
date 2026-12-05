@@ -17,6 +17,11 @@ describe('configured class and section validation', () => {
     expect(formatClassLabel(classCode)).toBe(label);
   });
 
+  it('accepts PKG as an alias for the PREKG class', () => {
+    expect(parseClassCode('PKG')).toBe(-3);
+    expect(formatClassLabel(-3)).toBe('PREKG');
+  });
+
   it('imports all three pre-primary class labels in an all-class Excel upload', () => {
     const configured = [
       { class: -3, section: 'A' },
@@ -26,7 +31,7 @@ describe('configured class and section validation', () => {
     const result = parseAndValidateRows(
       [
         ['S No', 'Admission No', 'Name', 'DOB', 'Class', 'Section'],
-        [1, 'ADM-PRE', 'Pre Student', '2022-05-12', 'PREKG', 'A'],
+        [1, 'ADM-PRE', 'Pre Student', '2022-05-12', 'PKG', 'A'],
         [2, 'ADM-LKG', 'L Student', '2021-05-12', 'LKG', 'A'],
         [3, 'ADM-UKG', 'U Student', '2020-05-12', 'UKG', 'A'],
       ],

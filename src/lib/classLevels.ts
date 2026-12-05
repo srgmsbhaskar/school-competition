@@ -16,7 +16,10 @@ const PRE_PRIMARY_LABELS = new Map<number, string>(
 );
 
 const PRE_PRIMARY_CODES_BY_LABEL = new Map<string, number>(
-  Object.entries(PRE_PRIMARY_CLASS_CODES).map(([label, value]) => [label, value]),
+  [
+    ...Object.entries(PRE_PRIMARY_CLASS_CODES),
+    ['PKG', PRE_PRIMARY_CLASS_CODES.PREKG],
+  ],
 );
 
 export function isSupportedClassCode(value: number): boolean {

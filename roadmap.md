@@ -13,5 +13,6 @@
 
 # Student class and section setup
 
-- [ ] Finish and verify the year-specific class/section registry flow for student entry and Excel imports.
-- [ ] Add PREKG, LKG, and UKG to class options and support them in validation and Excel imports.
+- [x] Finish and verify the year-specific class/section registry flow for student entry and Excel imports.
+- [x] Add PREKG, LKG, and UKG to class options and support them in validation and Excel imports.
+- [x] Fix Excel imports for PKG, LKG, and UKG student lists.
